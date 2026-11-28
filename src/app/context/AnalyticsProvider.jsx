@@ -1,6 +1,6 @@
 "use client"
 
-import api from "@/lib/api"
+import { fetchAnalyticsData } from "@/lib/analyticsApi"
 import { createContext, useCallback, useEffect, useMemo, useState } from "react"
 import { useUser } from "@/hooks/useUser"
 
@@ -20,6 +20,7 @@ function getDefaultFilters() {
         startDate: toLocalDateInput(start),
         endDate: toLocalDateInput(end),
         interval: "day",
+        inactiveDays: 45,
         timezone: Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC",
     }
 }
@@ -41,32 +42,8 @@ const AnalyticsProvider = ({ children }) => {
             setError("")
             setAnalytics(null)
 
-            const params = {
-                startDate: filters.startDate,
-                endDate: filters.endDate,
-                timezone: filters.timezone,
-            }
-
             try {
-                const [overview, appointmentsOverTime, topServices, employees] = await Promise.all([
-                    api.get("/analytics/overview", { params, signal: controller.signal }),
-                    api.get("/analytics/appointments-over-time", {
-                        params: { ...params, interval: filters.interval },
-                        signal: controller.signal,
-                    }),
-                    api.get("/analytics/top-services", {
-                        params: { ...params, limit: 5 },
-                        signal: controller.signal,
-                    }),
-                    api.get("/analytics/employees", { params, signal: controller.signal }),
-                ])
-
-                setAnalytics({
-                    overview: overview.data,
-                    appointmentsOverTime: appointmentsOverTime.data,
-                    topServices: topServices.data,
-                    employees: employees.data,
-                })
+                setAnalytics(await fetchAnalyticsData(filters, controller.signal))
             } catch (requestError) {
                 if (controller.signal.aborted) return
                 setError(
