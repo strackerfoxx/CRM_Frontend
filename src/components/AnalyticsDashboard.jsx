@@ -127,6 +127,9 @@ function MetricCard({
     invertChange = false,
     suffix = "%",
     showChange = false,
+    accent = "bg-primary",
+    sparkline = [],
+    sparklineColor = "var(--chart-1)",
 }) {
     const improved = change === null || change === undefined
         ? null
@@ -135,28 +138,43 @@ function MetricCard({
         ? (showChange ? "Sin base anterior para calcular la variación." : null)
         : `${change > 0 ? "+" : ""}${percentFormat.format(change)}${suffix} frente al periodo anterior equivalente`
 
+    const sparkMax = Math.max(1, ...sparkline)
+    const sparkPoints = sparkline.length
+        ? sparkline.map((value, index) => {
+            const x = sparkline.length === 1 ? 50 : (index / (sparkline.length - 1)) * 100
+            const y = 28 - ((value || 0) / sparkMax) * 22
+            return `${x},${y}`
+        }).join(" ")
+        : ""
+
     return (
-        <Card className="min-w-0">
-            <CardHeader className="flex-row items-start justify-between space-y-0 pb-2">
+        <Card className="relative min-w-0 overflow-hidden transition-colors hover:border-border/80">
+            <div className={`absolute inset-x-0 top-0 h-[2px] ${accent}`} />
+            <CardHeader className="flex-row items-start justify-between space-y-0 pb-3">
                 <div className="min-w-0 space-y-1">
                     <div className="flex items-center gap-1">
                         <CardDescription>{title}</CardDescription>
                         {formula && <FormulaTip>{formula}</FormulaTip>}
                     </div>
-                    <CardTitle className="break-words text-2xl">{value}</CardTitle>
+                    <CardTitle className="break-words text-3xl sm:text-[2rem]">{value}</CardTitle>
                 </div>
-                <span className="shrink-0 rounded-lg bg-secondary p-2 text-muted-foreground">
+                <span className="shrink-0 rounded-lg border border-border/70 bg-secondary/60 p-2 text-muted-foreground">
                     <Icon className="size-5" aria-hidden="true" />
                 </span>
             </CardHeader>
-            <CardContent>
+            <CardContent className="relative">
                 {changeLabel && (
-                    <p className={`text-xs ${improved === null ? "text-muted-foreground" : improved ? "text-emerald-600 dark:text-emerald-400" : "text-destructive"}`}>
+                    <span className={`inline-flex rounded-full px-2 py-1 text-xs font-medium ${improved === null ? "bg-secondary text-muted-foreground" : improved ? "bg-emerald-500/10 text-emerald-500" : "bg-red-500/10 text-red-400"}`}>
                         {changeLabel}
-                    </p>
+                    </span>
                 )}
-                {previous !== undefined && <p className="mt-1 text-xs text-muted-foreground">Periodo anterior: {previous}</p>}
-                {description && <p className="mt-1 text-xs text-muted-foreground">{description}</p>}
+                {previous !== undefined && <p className="mt-2 text-xs text-muted-foreground">Periodo anterior: {previous}</p>}
+                {description && <p className="mt-2 max-w-[38ch] text-xs leading-relaxed text-muted-foreground">{description}</p>}
+                {sparkPoints && (
+                    <svg className="absolute bottom-5 right-5 h-8 w-24 opacity-70" viewBox="0 0 100 30" aria-hidden="true">
+                        <polyline points={sparkPoints} fill="none" stroke={sparklineColor} strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" />
+                    </svg>
+                )}
             </CardContent>
         </Card>
     )
@@ -179,7 +197,7 @@ function TrendChart({ rows, interval, mode }) {
                 { key: "newClients", label: "Nuevos", color: "var(--chart-2)" },
                 { key: "returningClients", label: "Recurrentes", color: "var(--chart-1)" },
             ]
-            : [{ key: "completedAppointmentValue", label: "Monto guardado en citas completadas", color: "var(--chart-3)" }]
+            : [{ key: "completedAppointmentValue", label: "Ingresos estimados de citas completadas", color: "var(--chart-3)" }]
     const [visibleSeries, setVisibleSeries] = useState(series.map((item) => item.key))
     const [hoveredDate, setHoveredDate] = useState(null)
     const [pinnedDate, setPinnedDate] = useState(null)
@@ -199,7 +217,7 @@ function TrendChart({ rows, interval, mode }) {
             ? "No hay citas en el periodo seleccionado."
             : mode === "clients"
                 ? "No hay clientes con actividad en el periodo seleccionado."
-                : "No hay montos asociados a citas completadas en este periodo."
+                : "No hay importes registrados en citas completadas en este periodo."
         return <p className="py-16 text-center text-sm text-muted-foreground">{emptyMessage}</p>
     }
 
@@ -336,8 +354,8 @@ function Filters({ filters, onApply, loading }) {
     }
 
     return (
-        <form onSubmit={handleSubmit} className="flex flex-col gap-3 rounded-xl border bg-card p-4 sm:flex-row sm:flex-wrap sm:items-end">
-            <div className="flex w-full flex-wrap gap-2" role="group" aria-label="Periodos rápidos">
+        <form onSubmit={handleSubmit} className="flex flex-col gap-3 rounded-xl border border-border/70 bg-card/80 p-3 backdrop-blur sm:flex-row sm:flex-wrap sm:items-end">
+            <div className="flex w-full gap-2 overflow-x-auto pb-1 sm:flex-nowrap" role="group" aria-label="Periodos rápidos">
                 {[
                     ["today", "Hoy"],
                     ["last7", "Últimos 7 días"],
@@ -482,6 +500,11 @@ function ClientsPanel({ clients, inactiveDays, onInactiveDaysChange }) {
     const returningCount = clients.returningClients.current
     const clientTotal = Math.max(1, clients.totalUniqueClients.current)
     const listedInactive = clients.inactiveClientsList || []
+    const newPercent = clientTotal > 0 ? (newCount / clientTotal) * 100 : 0
+    const returningPercent = clientTotal > 0 ? (returningCount / clientTotal) * 100 : 0
+    const donutBackground = clientTotal > 1
+        ? `conic-gradient(var(--chart-4) 0 ${newPercent}%, var(--chart-1) ${newPercent}% ${newPercent + returningPercent}%, var(--secondary) ${newPercent + returningPercent}% 100%)`
+        : "conic-gradient(var(--secondary) 0 100%)"
 
     return (
         <Card className="min-w-0">
@@ -495,19 +518,30 @@ function ClientsPanel({ clients, inactiveDays, onInactiveDaysChange }) {
                         No hay clientes con citas válidas en este periodo. Las métricas de fidelización aparecerán cuando exista actividad.
                     </p>
                 )}
-                <div className="grid grid-cols-2 gap-3">
-                    <div className="rounded-lg border p-3"><p className="text-xs text-muted-foreground">Nuevos</p><p className="mt-1 text-xl font-semibold">{formatNumber(newCount)}</p></div>
-                    <div className="rounded-lg border p-3"><p className="text-xs text-muted-foreground">Recurrentes</p><p className="mt-1 text-xl font-semibold">{formatNumber(returningCount)}</p></div>
-                    <div className="rounded-lg border p-3"><p className="text-xs text-muted-foreground">Retención</p><p className="mt-1 text-xl font-semibold">{formatRate(clients.retentionRate.current)}</p></div>
-                    <div className="rounded-lg border p-3"><p className="text-xs text-muted-foreground">Visitas por cliente</p><p className="mt-1 text-xl font-semibold">{percentFormat.format(clients.averageVisitsPerClient.current)}</p></div>
-                </div>
-                <div>
-                    <div className="mb-2 flex justify-between text-xs text-muted-foreground"><span>Nuevos</span><span>Recurrentes</span></div>
-                    <div className="flex h-2 overflow-hidden rounded-full bg-secondary" role="img" aria-label={`${formatNumber(newCount)} clientes nuevos y ${formatNumber(returningCount)} recurrentes`}>
-                        <div className="h-full bg-primary" style={{ width: `${(newCount / clientTotal) * 100}%` }} />
-                        <div className="h-full bg-muted-foreground/50" style={{ width: `${(returningCount / clientTotal) * 100}%` }} />
+                <div className="grid items-center gap-5 sm:grid-cols-[180px_1fr]">
+                    <div className="relative mx-auto size-40 rounded-full" style={{ background: donutBackground }} role="img" aria-label={`${formatNumber(newCount)} nuevos y ${formatNumber(returningCount)} recurrentes`}>
+                        <div className="absolute inset-[18px] flex flex-col items-center justify-center rounded-full bg-card">
+                            <strong className="text-3xl">{formatNumber(clients.totalUniqueClients.current)}</strong>
+                            <span className="text-xs text-muted-foreground">clientes únicos</span>
+                        </div>
                     </div>
-                    <p className="mt-2 text-xs text-muted-foreground">{formatNumber(clients.totalUniqueClients.current)} clientes únicos con actividad en el periodo.</p>
+                    <div className="grid grid-cols-2 gap-3">
+                        <div className="rounded-lg border p-3">
+                            <div className="flex items-center gap-2 text-xs text-muted-foreground"><span className="size-2 rounded-full" style={{ background: "var(--chart-4)" }} />Nuevos</div>
+                            <p className="mt-1 text-xl font-semibold">{formatNumber(newCount)}</p>
+                            <p className="text-xs text-muted-foreground">{percentFormat.format(newPercent)}%</p>
+                        </div>
+                        <div className="rounded-lg border p-3">
+                            <div className="flex items-center gap-2 text-xs text-muted-foreground"><span className="size-2 rounded-full" style={{ background: "var(--chart-1)" }} />Recurrentes</div>
+                            <p className="mt-1 text-xl font-semibold">{formatNumber(returningCount)}</p>
+                            <p className="text-xs text-muted-foreground">{percentFormat.format(returningPercent)}%</p>
+                        </div>
+                    </div>
+                </div>
+                <div className="grid grid-cols-3 gap-2 border-t pt-4">
+                    <div><p className="text-xs text-muted-foreground">Retención</p><p className="mt-1 text-lg font-semibold">{formatRate(clients.retentionRate.current)}</p></div>
+                    <div><p className="text-xs text-muted-foreground">Visitas / cliente</p><p className="mt-1 text-lg font-semibold">{percentFormat.format(clients.averageVisitsPerClient.current)}</p></div>
+                    <div><p className="text-xs text-muted-foreground">Inactivos</p><p className="mt-1 text-lg font-semibold">{formatNumber(clients.inactiveClients.current)}</p></div>
                 </div>
                 <div className="border-t pt-4">
                     <div className="flex flex-wrap items-center justify-between gap-3">
@@ -541,10 +575,26 @@ const dayLabels = ["Dom", "Lun", "Mar", "Mié", "Jue", "Vie", "Sáb"]
 function DemandHeatmap({ demand }) {
     const [mode, setMode] = useState("occupancy")
     const slots = demand.slots || []
-    const hours = [...new Set(slots.map((slot) => Number(slot.timeSlot.slice(0, 2))))].sort((a, b) => a - b)
+    const hours = Array.isArray(demand.openHours) && demand.openHours.length
+        ? demand.openHours.map(Number).sort((a, b) => a - b)
+        : [...new Set(
+            slots
+                .filter((slot) => slot.availableMinutes > 0)
+                .map((slot) => Number(slot.timeSlot.slice(0, 2)))
+        )].sort((a, b) => a - b)
     const dataByDayAndHour = new Map(slots.map((slot) => [`${slot.dayIndex}-${slot.timeSlot.slice(0, 2)}`, slot]))
     const maxAppointments = Math.max(1, ...slots.map((slot) => slot.appointments))
     const busiestSlot = slots.filter((slot) => slot.availableMinutes > 0).sort((a, b) => (b.occupancyRate || 0) - (a.occupancyRate || 0))[0]
+    const availableSlots = slots.filter((slot) => slot.availableMinutes > 0)
+    const dayTotals = dayLabels.map((label, dayIndex) => {
+        const daySlots = availableSlots.filter((slot) => slot.dayIndex === dayIndex)
+        const occupied = daySlots.reduce((sum, slot) => sum + slot.occupiedMinutes, 0)
+        const available = daySlots.reduce((sum, slot) => sum + slot.availableMinutes, 0)
+        return { label, occupied, available, rate: available ? (occupied / available) * 100 : null }
+    }).filter((day) => day.available > 0)
+    const busiestDay = [...dayTotals].sort((a, b) => (b.rate || 0) - (a.rate || 0))[0]
+    const lowestSlot = [...availableSlots].sort((a, b) => (a.occupancyRate || 0) - (b.occupancyRate || 0))[0]
+    const peakHour = [...availableSlots].sort((a, b) => b.appointments - a.appointments)[0]
 
     return (
         <Card className="min-w-0">
@@ -607,6 +657,20 @@ function DemandHeatmap({ demand }) {
                                     ))}
                                 </tbody>
                             </table>
+                        </div>
+                        <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
+                            <div className="rounded-lg border p-3">
+                                <p className="text-xs text-muted-foreground">Día más ocupado</p>
+                                <p className="mt-1 font-semibold">{busiestDay ? `${busiestDay.label} · ${formatRate(busiestDay.rate)}` : "Sin datos"}</p>
+                            </div>
+                            <div className="rounded-lg border p-3">
+                                <p className="text-xs text-muted-foreground">Hora pico</p>
+                                <p className="mt-1 font-semibold">{peakHour?.appointments ? `${peakHour.timeSlot} · ${formatNumber(peakHour.appointments)} citas` : "Sin citas"}</p>
+                            </div>
+                            <div className="rounded-lg border p-3">
+                                <p className="text-xs text-muted-foreground">Menor demanda</p>
+                                <p className="mt-1 font-semibold">{lowestSlot ? `${dayLabels[lowestSlot.dayIndex]} · ${lowestSlot.timeSlot}` : "Sin datos"}</p>
+                            </div>
                         </div>
                         <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground">
                             <span>La intensidad representa {mode === "occupancy" ? "ocupación (puede superar 100% si hay conflictos)" : "cantidad de citas"}.</span>
@@ -686,14 +750,15 @@ function OpportunityPanel({ overview, clients, demand, services, filters }) {
         })
     }
     const periodLabel = `${filters.startDate} – ${filters.endDate}`
+    const visibleOpportunities = opportunities.slice(0, 3)
 
     return (
         <Card>
             <CardHeader><CardTitle>Oportunidades para tu negocio</CardTitle><CardDescription>Señales automáticas basadas en los datos del {periodLabel}.</CardDescription></CardHeader>
             <CardContent>
-                {opportunities.length ? (
-                    <div className="grid gap-3 sm:grid-cols-2">
-                        {opportunities.map((item) => {
+                {visibleOpportunities.length ? (
+                    <div className="grid gap-3 lg:grid-cols-3">
+                        {visibleOpportunities.map((item) => {
                             const Icon = item.icon
                             return (
                                 <article key={item.title} className="flex min-w-0 gap-3 rounded-lg border p-4">
@@ -767,10 +832,13 @@ function AnalyticsContent() {
 
     return (
         <section className="mx-auto w-full max-w-7xl space-y-6 p-3 sm:p-6 lg:p-8">
-            <header className="space-y-1">
-                <p className="text-sm font-medium text-muted-foreground">Rendimiento del negocio</p>
-                <h1 className="text-3xl font-bold tracking-tight sm:text-4xl">Analytics</h1>
-                <p className="text-sm text-muted-foreground">Ingresos, operación, clientes y demanda con métricas basadas en actividad real.</p>
+            <header className="flex flex-col gap-2 sm:flex-row sm:items-end sm:justify-between">
+                <div className="space-y-1">
+                    <p className="text-sm font-medium text-muted-foreground">Rendimiento del negocio</p>
+                    <h1 className="text-3xl font-bold tracking-tight sm:text-4xl">Analytics</h1>
+                    <p className="text-sm text-muted-foreground">Observa cómo evoluciona tu negocio y dónde conviene actuar.</p>
+                </div>
+                <p className="text-xs text-muted-foreground">{filters.startDate} – {filters.endDate}</p>
             </header>
 
             <Filters filters={filters} onApply={setFilters} loading={loading} />
@@ -788,11 +856,17 @@ function AnalyticsContent() {
                     {loading && <p className="text-sm text-muted-foreground" role="status">Actualizando estadísticas…</p>}
                     <div className="grid min-w-0 grid-cols-1 gap-3 sm:grid-cols-2 sm:gap-4 xl:grid-cols-4">
                         <MetricCard
-                            title="Ingresos cobrados"
-                            value={overview.revenueAvailable && overview.totalRevenue ? currencyFormat.format(overview.totalRevenue.current) : "No disponible"}
-                            description={overview.revenueUnavailableReason || "Ingresos registrados durante el periodo."}
-                            formula="Solo se presenta cuando existen pagos confirmados. El sistema actualmente no registra cobros."
+                            title="Ingresos estimados"
+                            value={currencyFormat.format(overview.totalRevenue?.current ?? 0)}
+                            change={overview.revenueComparison?.percentageChange}
+                            previous={currencyFormat.format(overview.revenueComparison?.previous ?? 0)}
+                            showChange
+                            description="Importe registrado en citas completadas. No incluye cobros confirmados."
+                            formula="Suma del importe almacenado en las citas con estado COMPLETED. Es una estimación temporal, no dinero cobrado."
                             icon={DollarSign}
+                            accent="bg-emerald-500"
+                            sparklineColor="oklch(0.696 0.17 162.48)"
+                            sparkline={(analytics.appointmentsOverTime || []).map((row) => row.completedAppointmentValue || 0)}
                         />
                         <MetricCard
                             title="Citas completadas"
@@ -803,6 +877,9 @@ function AnalyticsContent() {
                             description="Citas con estado completada dentro del periodo seleccionado."
                             formula="Conteo de citas con estado COMPLETED. La variación compara periodos de igual duración."
                             icon={Activity}
+                            accent="bg-blue-500"
+                            sparklineColor="oklch(0.488 0.243 264.376)"
+                            sparkline={(analytics.appointmentsOverTime || []).map((row) => row.completed || 0)}
                         />
                         <MetricCard
                             title="Clientes nuevos"
@@ -813,14 +890,30 @@ function AnalyticsContent() {
                             description="Clientes cuya primera cita válida ocurrió en el periodo."
                             formula="Primera cita no cancelada del cliente dentro del rango seleccionado."
                             icon={UserRoundPlus}
+                            accent="bg-violet-500"
+                            sparklineColor="oklch(0.627 0.265 303.9)"
+                            sparkline={(analytics.appointmentsOverTime || []).map((row) => row.newClients || 0)}
                         />
                         <MetricCard
                             title="Ticket promedio"
-                            value={overview.revenueAvailable && overview.averageTicket ? currencyFormat.format(overview.averageTicket.current) : "No disponible"}
-                            description="No puede calcularse sin pagos confirmados; el importe de una cita no demuestra que se haya cobrado."
-                            formula="Ingresos cobrados divididos entre citas completadas. Requiere registros de pago."
+                            value={overview.averageTicket ? currencyFormat.format(overview.averageTicket.current) : "No disponible"}
+                            change={overview.averageTicket?.percentageChange}
+                            previous={overview.averageTicket ? currencyFormat.format(overview.averageTicket.previous) : undefined}
+                            showChange
+                            description="Promedio estimado por cita completada. No representa cobros confirmados."
+                            formula="Suma del importe registrado en citas completadas dividida entre esas citas. Mientras no existan pagos, es una estimación."
                             icon={DollarSign}
+                            accent="bg-amber-500"
+                            sparklineColor="oklch(0.769 0.188 70.08)"
                         />
+                    </div>
+
+                    <div className="flex items-start gap-2 rounded-lg border border-amber-500/25 bg-amber-500/5 px-4 py-3 text-xs leading-relaxed text-muted-foreground" role="note">
+                        <Info className="mt-0.5 size-4 shrink-0 text-amber-500" aria-hidden="true" />
+                        <p>
+                            <strong className="text-foreground">Estos ingresos son una estimación temporal.</strong>{" "}
+                            Se calculan con el importe registrado en las citas completadas y no representan pagos ni cobros confirmados desde Aera.
+                        </p>
                     </div>
 
                     <section aria-label="Actividad operativa del periodo">
@@ -856,8 +949,8 @@ function AnalyticsContent() {
                         </div>
                     </section>
 
-                    <div className="grid min-w-0 gap-4 sm:gap-6 xl:grid-cols-5">
-                        <Card className="min-w-0 xl:col-span-3">
+                    <div className="grid min-w-0 gap-4 sm:gap-6">
+                        <Card className="min-w-0 w-full">
                             <CardHeader>
                                 <div className="flex flex-wrap items-start justify-between gap-3">
                                     <div className="space-y-1">
@@ -871,15 +964,22 @@ function AnalyticsContent() {
                                     <select value={trendMode} onChange={(event) => setTrendMode(event.target.value)} className="h-9 max-w-full rounded-md border border-input bg-background px-3 text-sm" aria-label="Métrica para la tendencia">
                                         <option value="appointments">Citas</option>
                                         <option value="clients">Clientes</option>
-                                        <option value="recordedValue">Monto asociado a citas completadas</option>
+                                        <option value="recordedValue">Ingresos estimados</option>
                                     </select>
                                 </div>
                             </CardHeader>
                             <CardContent>
-                                {trendMode === "recordedValue" && <p className="mb-3 rounded-md bg-muted/50 p-3 text-xs text-muted-foreground">No representa ingresos cobrados. Es el importe almacenado en las citas completadas y puede no reflejar precios históricos ni pagos.</p>}
+                                {trendMode === "recordedValue" && (
+                                    <p className="mb-3 rounded-md border border-amber-500/20 bg-amber-500/5 p-3 text-xs text-muted-foreground">
+                                        Estimación basada en citas completadas. No representa ingresos cobrados ni pagos confirmados en Aera.
+                                    </p>
+                                )}
                                 <TrendChart key={trendMode} rows={analytics.appointmentsOverTime} interval={filters.interval} mode={trendMode} />
                             </CardContent>
                         </Card>
+                    </div>
+
+                    <div className="grid min-w-0 gap-4 sm:gap-6">
                         <ServicePanel services={analytics.topServices} />
                     </div>
 
