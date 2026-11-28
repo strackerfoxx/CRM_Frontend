@@ -1,8 +1,8 @@
 "use client"
 
-import { Calendar, Users, ClipboardClock, Handshake, ChevronUp, LayoutDashboard, FileBox, Settings } from "lucide-react"
+import { Calendar, Users, ClipboardClock, Handshake, ChevronUp, LayoutDashboard, FileBox, Settings, ChartNoAxesCombined } from "lucide-react"
 import Link from "next/link"
-import { useRouter } from "next/navigation"
+import { usePathname, useRouter } from "next/navigation"
 
 import {
   Sidebar,
@@ -63,6 +63,11 @@ const items = [
     icon: Users,
   },
   {
+    title: "Analytics",
+    url: "/main/analytics",
+    icon: ChartNoAxesCombined,
+  },
+  {
     title: "Configuración",
     url: "/main/settings",
     icon: Settings,
@@ -72,6 +77,7 @@ const items = [
 export function AppSidebar() {
   const logout = useLogout()
   const router = useRouter()
+  const pathname = usePathname()
 
   const handleLogout = async () => {
     await logout()
@@ -93,7 +99,13 @@ export function AppSidebar() {
             <SidebarMenu>
               {items.map((item) => (
                 <SidebarMenuItem key={item.title} className=" rounded-r-lg hover:bg-accent hover:text-accent-foreground">
-                  <SidebarMenuButton asChild className="[&>svg]:size-5" isActive={true}>
+                  <SidebarMenuButton
+                    asChild
+                    className="[&>svg]:size-5"
+                    isActive={item.url === "/main/"
+                      ? pathname === "/main" || pathname === "/main/"
+                      : pathname === item.url || pathname.startsWith(`${item.url}/`)}
+                  >
                     <Link href={item.url} className="flex items-center h-6 px-4 my-3">
                       <item.icon/>
                       <span>{item.title}</span>
