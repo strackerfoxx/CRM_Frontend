@@ -44,6 +44,10 @@ export default function ClientDetailsClient() {
   const [ client, setClient ] = useState({})
   const [activationOpen, setActivationOpen] = useState(false)
   const [activationUrl, setActivationUrl] = useState("")
+  const [activationExpiresAt, setActivationExpiresAt] = useState(null)
+  const [activationPending, setActivationPending] = useState(false)
+  const [activationRecoverable, setActivationRecoverable] = useState(true)
+  const [activationRequestFailed, setActivationRequestFailed] = useState(false)
   const [isCreatingActivation, setIsCreatingActivation] = useState(false)
 
   const id = useParams()?.id
@@ -139,14 +143,29 @@ export default function ClientDetailsClient() {
     const createActivationLink = async () => {
       setIsCreatingActivation(true)
       setActivationUrl("")
+      setActivationExpiresAt(null)
+      setActivationPending(false)
+      setActivationRecoverable(true)
+      setActivationRequestFailed(false)
       try {
         const { data } = await api.post(`/client/${id}/activation`, {}, {
           headers: { Authorization: token },
         })
-        if (!data?.activationUrl) throw new Error("No se recibió el enlace de activación")
-        setActivationUrl(data.activationUrl)
+        if (data?.activationUrl) {
+          setActivationUrl(data.activationUrl)
+          setActivationExpiresAt(data.expiresAt || null)
+          return
+        }
+        if (data?.pending) {
+          setActivationPending(true)
+          setActivationRecoverable(data.recoverable !== false)
+          setActivationExpiresAt(data.expiresAt || null)
+          return
+        }
+        throw new Error("No se recibió el enlace de activación")
       } catch (error) {
         console.error("Error al crear enlace de activación:", error)
+        setActivationRequestFailed(true)
         toast.error(error.response?.data?.msg || "No se pudo crear el enlace de verificación")
       } finally {
         setIsCreatingActivation(false)
@@ -155,11 +174,10 @@ export default function ClientDetailsClient() {
 
     const openActivationModal = () => {
       setActivationOpen(true)
-      createActivationLink()
     }
 
     const whatsappUrl = activationUrl
-      ? `https://wa.me/${(client?.client?.phone || "").replace(/\D/g, "")}?text=${encodeURIComponent(`Hola ${client?.client?.name || ""}, verifica tu cuenta usando este enlace: ${activationUrl}`)}`
+      ? `https://wa.me/${(client?.client?.phone || "").replace(/\D/g, "")}?text=${encodeURIComponent(`Hola ${client?.client?.name || ""}, verifica tu cuenta usando este enlace: ${activationUrl}. el enlace expira en 7 dias. si necesitas uno nuevo, contacta con nosotros.`)}`
       : ""
 
   return (
@@ -227,8 +245,24 @@ export default function ClientDetailsClient() {
               <WhatsAppIcon />
               Enviar por WhatsApp
             </a>
+          ) : activationPending ? (
+            <div className="space-y-3 text-center">
+              <p className="text-sm text-muted-foreground" role="status">
+                {activationRecoverable
+                  ? "Ya existe una invitación pendiente para este cliente."
+                  : "Esta invitación se generó antes de habilitar la recuperación segura. No se puede recuperar el enlace anterior; revisa si ya lo compartiste o espera a que expire para generar otro."}
+                {activationExpiresAt && (
+                  <> Vigente hasta {new Date(activationExpiresAt).toLocaleString()}.</>
+                )}
+              </p>
+              <Button onClick={createActivationLink} disabled={isCreatingActivation}>
+                Comprobar invitación
+              </Button>
+            </div>
           ) : (
-            <Button onClick={createActivationLink}>Intentar de nuevo</Button>
+            <Button onClick={createActivationLink} disabled={isCreatingActivation}>
+              {activationRequestFailed ? "Reintentar" : "Generar enlace"}
+            </Button>
           )}
         </div>
       </DialogContent>
